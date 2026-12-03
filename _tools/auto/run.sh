@@ -363,9 +363,13 @@ if ! npm run build >/dev/null 2>>"$ERR_LOG"; then addfail "ビルド失敗"; fi
 # 自動公開だけに適用。機械検査を通過した本文を、別モデルで検品する。
 # 不合格・不明・障害時は、既存の隔離フローでこの1本を下書きに残す。
 if [ -z "$FAILS" ]; then
-  if ! CLAUDE_BIN="$CLAUDE" CLAUDE_MODEL="$CLAUDE_MODEL" CLAUDE_SANDBOX_BIN="$CLAUDE_SANDBOX_BIN" KOKUGO_BLOG_STATE="$STATE_DIR" \
+  REVIEWED_BLOB=$(git hash-object -- "$FILE") || addfail "校閲前の本文照合失敗"
+  if [ -z "$FAILS" ] && ! CLAUDE_BIN="$CLAUDE" CLAUDE_MODEL="$CLAUDE_MODEL" CLAUDE_SANDBOX_BIN="$CLAUDE_SANDBOX_BIN" KOKUGO_BLOG_STATE="$STATE_DIR" \
     bash "$REPO/_tools/auto/editorial-review.sh" "$FILE" >>"$LOG_FILE" 2>>"$ERR_LOG"; then
     addfail "内容レビュー不通過"
+  fi
+  if [ -z "$FAILS" ] && [ "$(git hash-object -- "$FILE")" != "$REVIEWED_BLOB" ]; then
+    addfail "校閲中の本文変更"
   fi
 fi
 
@@ -390,10 +394,16 @@ if [ -n "$DRY_RUN" ]; then
 fi
 
 # ---- 公開（commit → push）。git操作はこのシェルのみ ----
-git add "$FILE"
+if ! git add -- "$FILE" || [ "$(git rev-parse ":$FILE" 2>/dev/null)" != "$REVIEWED_BLOB" ]; then
+  log "校閲した本文と公開直前の内容が一致しないため中断。"
+  exit 1
+fi
 if git commit -q -m "自動記事: $TITLE
 
-CONTENT-BACKLOG よりVPS Claudeで自動生成（$CLUSTER）。合格実績・生徒情報・本名は不使用。" 2>>"$ERR_LOG"; then
+CONTENT-BACKLOG よりVPS Claudeで自動生成（$CLUSTER）。合格実績・生徒情報・本名は不使用。
+
+Kokugo-Editorial-Review: passed-v1
+Kokugo-Editorial-Blob: $REVIEWED_BLOB" 2>>"$ERR_LOG"; then
   if git push -q origin main 2>>"$ERR_LOG"; then
     echo "$SLUG" >> "$DONE"
     printf -- "- %s  %s  https://blog.kokugosensei.com/blog/%s/  (%s字)\n" "$TODAY" "$TITLE" "$SLUG" "$BODYCHARS" >> "$PUB_LOG"
