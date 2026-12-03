@@ -18,8 +18,10 @@ if [ "${1:-}" = "--engine" ]; then ENGINE="${2:-}"; shift 2; fi
 
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 TMPL="$REPO/_tools/review/review.tmpl.md"
-OUTDIR="${TMPDIR:-/tmp}/kokugo-blog-review"
-mkdir -p "$OUTDIR"
+umask 077
+OUTDIR=$(mktemp -d "${TMPDIR:-/tmp}/kokugo-blog-review.XXXXXXXX") || exit 2
+snapshot="$OUTDIR/article.md"
+trap 'rm -f -- "$snapshot"' EXIT
 cd "$REPO" || exit 2
 
 rc_all=0
@@ -27,8 +29,15 @@ for f in "$@"; do
   f="${f#./}"; f="${f#$REPO/}"
   [ -f "$f" ] || { echo "NG  ${f}（ファイルが無い）"; rc_all=1; continue; }
   slug=$(basename "$f" .md)
-  out="$OUTDIR/$slug.$(date +%s).txt"
-  prompt=$(sed -e "s|__FILE__|$f|g" "$TMPL")
+  out=$(mktemp "$OUTDIR/$slug.review.XXXXXXXX") || { rc_all=1; continue; }
+  if ! cp -- "$f" "$snapshot" || ! shasum_line=$(shasum -a 256 -- "$snapshot"); then
+    echo "NG  ${f}（検品用のコピーを用意できない）"; rc_all=1; continue
+  fi
+  reviewed_sha=${shasum_line%% *}
+  # レビュー中に原本が保存されても、判定には独立したコピーの本文を使う。
+  # sed の置換文字をエスケープし、既存資料確認の作業場所は変えない。
+  snapshot_for_sed=$(printf '%s' "$snapshot" | sed 's/[\\&|]/\\&/g')
+  prompt=$(sed -e "s|__FILE__|$snapshot_for_sed|g" -e 's/作業ディレクトリからの相対パス/検品専用のコピー/g' "$TMPL") || { rc_all=1; continue; }
   case "$ENGINE" in
     codex)
       reviewer="codex-terra"
@@ -41,11 +50,21 @@ for f in "$@"; do
         --output-format text > "$out" 2>/dev/null ;;
     *) echo "engine は codex|opus|sonnet"; exit 2 ;;
   esac
-  if [ ! -s "$out" ]; then echo "NG  ${f}（検品の出力が空。$ENGINE を起動できたか確認）"; rc_all=1; continue; fi
+  review_rc=$?
+  if [ "$review_rc" -ne 0 ] || [ ! -s "$out" ]; then
+    echo "NG  ${f}（校閲が完了しないか出力が空。$ENGINE を起動できたか確認）"; rc_all=1; continue
+  fi
+  if ! shasum_after=$(shasum -a 256 -- "$snapshot") || [ "${shasum_after%% *}" != "$reviewed_sha" ]; then
+    echo "NG  ${f}（検品中にコピーが変わったため記録しない）"; rc_all=1; continue
+  fi
   res=$(node scripts/review-ledger.mjs parse "$out"); prc=$?
   if [ "$prc" -eq 0 ]; then
-    node scripts/review-ledger.mjs record "$f" "$reviewer" >/dev/null
-    echo "PASS ${f}（${reviewer}。台帳に記録）"
+    if node scripts/review-ledger.mjs record "$f" "$reviewer" "$reviewed_sha" >/dev/null; then
+      echo "PASS ${f}（${reviewer}。台帳に記録）"
+    else
+      echo "NG  ${f}（検品した版を台帳に記録できない）"
+      rc_all=1
+    fi
   else
     echo "FAIL ${f}（${reviewer}。出力: ${out}）"
     printf '%s\n' "$res" | sed 's/^/     /'
