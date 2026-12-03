@@ -2,7 +2,7 @@
 // 記事の内容検品の台帳。公開する記事は、本文のSHA-256が台帳にあるもの（＝別担当の検品を通った版）だけにする。
 //   node scripts/review-ledger.mjs check                 全記事の現在の版が台帳にあるか（CIとnpm testで実行。無ければ exit 1）
 //   node scripts/review-ledger.mjs parse <検品出力>       検品の出力を判定（PASS=0 / FAIL=1 / 形式不正=2）。ISSUE行を表示
-//   node scripts/review-ledger.mjs record <記事> <検品担当> 記事の現在の版を台帳に追記（PASSを確かめてから呼ぶ）
+//   node scripts/review-ledger.mjs record <記事> <検品担当> [検品済みSHA-256] PASSを確認した版だけを台帳に追記
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, appendFileSync, existsSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
@@ -24,7 +24,7 @@ function ledgerHashes() {
   );
 }
 
-const [cmd, a1, a2] = process.argv.slice(2);
+const [cmd, a1, a2, expectedSha] = process.argv.slice(2);
 
 if (cmd === 'check') {
   const ok = ledgerHashes();
@@ -50,10 +50,23 @@ if (cmd === 'check') {
   console.log(`REVIEW_PARSE 判定(${v})とISSUE件数(${issues.length})が食い違う`);
   process.exit(2);
 } else if (cmd === 'record') {
-  if (!a1 || !a2 || !existsSync(a1)) { console.error('usage: record <記事> <検品担当>'); process.exit(2); }
-  appendFileSync(LEDGER, `${sha(a1)}\t${basename(a1).replace(/\.mdx?$/, '')}\t${today()}\t${a2}\n`);
-  console.log(`review-ledger: 記録 ${basename(a1)} (${a2})`);
+  if (!a1 || !a2 || !existsSync(a1) || (expectedSha !== undefined && !/^[a-f0-9]{64}$/.test(expectedSha))) {
+    console.error('usage: record <記事> <検品担当> [検品済みSHA-256]');
+    process.exit(2);
+  }
+  try {
+    const currentSha = sha(a1);
+    if (expectedSha !== undefined && currentSha !== expectedSha) {
+      console.error('検品した版と現在の記事が違うため記録しません。変更後の記事を再検品してください。');
+      process.exit(1);
+    }
+    appendFileSync(LEDGER, `${currentSha}\t${basename(a1).replace(/\.mdx?$/, '')}\t${today()}\t${a2}\n`);
+    console.log(`review-ledger: 記録 ${basename(a1)} (${a2})`);
+  } catch (err) {
+    console.error(`review-ledger: 台帳に記録できません: ${err.message}`);
+    process.exit(1);
+  }
 } else {
-  console.error('usage: check | parse <出力> | record <記事> <検品担当>');
+  console.error('usage: check | parse <出力> | record <記事> <検品担当> [検品済みSHA-256]');
   process.exit(2);
 }
