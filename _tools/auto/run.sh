@@ -372,8 +372,11 @@ quarantine_article() {
   mkdir -p "$dir"
   mv "$FILE" "$dir/$SLUG.md"
   [ -n "${REVIEW_RES:-}" ] && printf '%s\n' "$REVIEW_RES" > "$dir/$SLUG.review.txt"
-  echo "$SLUG" >> "$DONE"   # 再生成ループ防止（人間が直す）
-  printf -- "- %s  %s  (要修正:%s)\n" "$TODAY" "$SLUG" "$why" >> "$REPO/_drafts/REVIEW-QUEUE.md"
+  # 再生成ループ防止（人間が直す）。DRY_RUN は試験なので台帳と要修正一覧に残さない。
+  if [ -z "$DRY_RUN" ]; then
+    echo "$SLUG" >> "$DONE"
+    printf -- "- %s  %s  (要修正:%s)\n" "$TODAY" "$SLUG" "$why" >> "$REPO/_drafts/REVIEW-QUEUE.md"
+  fi
   log "公開せず $dir へ隔離: ${SLUG}【${why}】"
   "$NOTIFY_FAIL" "$JOB" 1 "$ERR_LOG" "not published: $SLUG$why"
   banner "ブログ自動生成: 要確認" "$SLUG を公開せず $dir へ隔離（${why}）" "Basso"
