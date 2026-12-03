@@ -360,6 +360,15 @@ done
 # ビルド確認
 if ! npm run build >/dev/null 2>>"$ERR_LOG"; then addfail "ビルド失敗"; fi
 
+# 自動公開だけに適用。機械検査を通過した本文を、別モデルで検品する。
+# 不合格・不明・障害時は、既存の隔離フローでこの1本を下書きに残す。
+if [ -z "$FAILS" ]; then
+  if ! CLAUDE_BIN="$CLAUDE" CLAUDE_MODEL="$CLAUDE_MODEL" CLAUDE_SANDBOX_BIN="$CLAUDE_SANDBOX_BIN" KOKUGO_BLOG_STATE="$STATE_DIR" \
+    bash "$REPO/_tools/auto/editorial-review.sh" "$FILE" >>"$LOG_FILE" 2>>"$ERR_LOG"; then
+    addfail "内容レビュー不通過"
+  fi
+fi
+
 if [ -n "$FAILS" ]; then
   mkdir -p "_drafts/needs-fix"
   mv "$FILE" "_drafts/needs-fix/$SLUG.md"
