@@ -8,7 +8,6 @@ PROMPT="$REPO_DIR/_tools/auto/prompt.tmpl.md"
 BACKLOG="$REPO_DIR/CONTENT-BACKLOG.md"
 
 bash -n "$RUNNER"
-bash "$REPO_DIR/_tools/auto/selftest-editorial-review.sh"
 # AUTOバックログ残数（META・残り7本以下の通知）と当日公開済みガードを、偽repoで run.sh を流して確かめる。
 bash "$REPO_DIR/_tools/auto/selftest-backlog-guard.sh"
 grep -q -- '--model "$CLAUDE_MODEL"' "$RUNNER"
@@ -25,7 +24,19 @@ grep -q 'quarantine_generated_untracked "claude_nonzero"' "$RUNNER"
 grep -q 'quarantine_generated_untracked "missing_expected_output"' "$RUNNER"
 grep -q 'quarantine_generated_untracked "unexpected_write_set"' "$RUNNER"
 [ "$(grep -c 'if \[ ! -f "\$FILE" \] || \[ -L "\$FILE" \]; then' "$RUNNER")" -eq 1 ]
-[ "$(grep -c 'quarantine_generated_untracked "' "$RUNNER")" -eq 3 ]
+[ "$(grep -c 'quarantine_generated_untracked "' "$RUNNER")" -eq 4 ]
+# 内容検品: 生成と別モデル・読むだけ・不通過や形式不正は公開しない・通過した版だけを台帳に記録する。
+grep -q 'REVIEW_MODEL="${REVIEW_MODEL:-opus}"' "$RUNNER"
+grep -q 'review_article 1; RV=$?' "$RUNNER"
+grep -q 'quarantine_article needs-fix "内容検品不通過' "$RUNNER"
+grep -q 'git add "$FILE" _tools/review/ledger.tsv' "$RUNNER"
+LP=$(mktemp "${TMPDIR:-/tmp}/kokugo-review-parse.XXXXXX")
+printf 'REVIEW_VERDICT PASS\n' > "$LP"; node "$REPO_DIR/scripts/review-ledger.mjs" parse "$LP" >/dev/null
+printf 'ISSUE|a|1 国語知識|b|c\nREVIEW_VERDICT FAIL\n' > "$LP"; set +e; node "$REPO_DIR/scripts/review-ledger.mjs" parse "$LP" >/dev/null; r1=$?
+printf 'ISSUE|a|1 国語知識|b|c\nREVIEW_VERDICT PASS\n' > "$LP"; node "$REPO_DIR/scripts/review-ledger.mjs" parse "$LP" >/dev/null; r2=$?
+printf '問題ありません\n' > "$LP"; node "$REPO_DIR/scripts/review-ledger.mjs" parse "$LP" >/dev/null; r3=$?; set -e
+rm -f "$LP"
+[ "$r1" -eq 1 ] && [ "$r2" -eq 2 ] && [ "$r3" -eq 2 ] || { echo "SELFTEST_FAIL review parse r1=$r1 r2=$r2 r3=$r3" >&2; exit 1; }
 grep -q 'ロードマップ文は使わず' "$PROMPT"
 if grep -Eq 'bypassPermissions|dangerously-bypass-approvals-and-sandbox' "$RUNNER"; then
   echo "SELFTEST_FAIL unsafe bypass flag found" >&2

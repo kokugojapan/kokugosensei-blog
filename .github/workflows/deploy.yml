@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: 22.23.4
       - name: Check generated content and tracking
-        run: node scripts/check-aio.mjs && node scripts/check-outbound-tracking.mjs
+        run: node scripts/check-aio.mjs && node scripts/check-outbound-tracking.mjs && node scripts/review-ledger.mjs check
 
   deploy:
     needs: build

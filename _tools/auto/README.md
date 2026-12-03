@@ -11,8 +11,11 @@
 
 | ファイル | 役割 |
 |---|---|
-| `_tools/auto/run.sh` | 本体。選定→Claude生成→安全ガード・別モデル校閲→公開(commit/push)またはレビュー隔離 |
+| `_tools/auto/run.sh` | 本体。選定→Claude生成→安全ガード→公開(commit/push)またはレビュー隔離 |
 | `_tools/auto/prompt.tmpl.md` | 生成レシピ（信頼境界・NG・文体・自己点検） |
+| `_tools/review/review.tmpl.md` | 内容検品の観点と出力形式（自動・対話の共通） |
+| `_tools/review/ledger.tsv` | 検品を通った版の台帳（CIが照合） |
+| `_tools/review/review-article.sh` | 対話で書いた・直した記事の検品（Mac） |
 | `_tools/auto/selftest.sh` | sandbox・bypass禁止・候補選定を確認する最小self-test |
 | `_tools/auto/selftest-backlog-guard.sh` | 残数META・残り7本以下の通知・当日公開済みガードを偽repoで実走確認（selftest.shから呼ぶ。単独実行も可） |
 | `~/.local/state/kokugo-blog-auto/backlog-low-notified` | 残数通知を最後に送った時刻と日付（`epoch秒 YYYY-MM-DD`、JST）。8本以上に戻ると消える |
@@ -26,18 +29,21 @@
 
 本名「水上翔平」／合格実績語／自称「水上先生」／全角，．／太字**／AI定型導入（「この記事では」「本記事では」）／電話番号／LINE導線の有無／CTA見出しの有無／frontmatter余分キー／本文字数(2200〜3800)／内部リンク切れ／`npm run build` 成功。
 
-## 公開前の内容校閲
+## 内容検品（2026-12-03〜）
 
-自動生成した記事は、生成時と別の Claude モデルが本文の根拠、正答の一意性、誤答の消去理由、国語知識、字数・指定条件を確認する。校閲の合格が取れた記事だけ従来どおり自動公開する。指摘、曖昧な応答、接続エラーやタイムアウトは不通過とし、その記事だけ `_drafts/needs-fix/` に残す。朝の起動時刻や既に公開済みの記事は変えない。
+機械ガードを通った記事を、生成（Sonnet）と別の Opus（`REVIEW_MODEL`、effort high、読むだけ）が `_tools/review/review.tmpl.md` の観点で検品する。国語知識・例題の正答が1つに定まるか・字数・記事内の矛盾・事実を見る。
 
-校閲は自動公開処理だけで必須とし、通常の手動ビルドと Pages ビルドは変更しない。判定だけを実行ログに記録し、校閲者には書き込みや外部検索のツールを渡さない。
+- PASS：`scripts/review-ledger.mjs record` で台帳 `_tools/review/ledger.tsv` に本文のSHA-256を記録し、記事と台帳を一緒に commit・push する。
+- FAIL：指摘を Sonnet に渡して1回だけ直させ、write-set・機械ガード・検品をやり直す。2回目も FAIL なら `_drafts/needs-fix/<slug>.md` と指摘 `<slug>.review.txt` に隔離して通知する。
+- 検品の出力が形式どおりでない・検品が失敗した場合も公開しない（fail-closed）。
+- 台帳に無い版の記事が main に入っても、CI の `review-ledger.mjs check` で落ちてデプロイされない。
 
 ## 現行スケジュール
 
 - Owner: VPS systemd `kokugo-blog-auto.timer`
 - 時刻: 毎日05:30 JST
 - Mac `com.shohei.kokugo-blog-auto`: disabled / unloaded（二重起動防止）
-- 文章生成: Claude Sonnet（`dontAsk`）。Bash／Web／MCP／サブエージェントは渡さず、Read／Write／Edit／Glob／Grepだけを許可
+- 文章生成: Claude Sonnet（`dontAsk`）。内容検品: Claude Opus（読むだけ）。Bash／Web／MCP／サブエージェントは渡さず、Read／Write／Edit／Glob／Grepだけを許可
 - Claude sandbox: `enabled=true`、`failIfUnavailable=true`、`allowUnsandboxedCommands=false`、bypass無効
 
 ## 操作（VPS）
