@@ -16,7 +16,8 @@ assert.deepEqual(
 	schemas.map((schema) => schema['@type']),
 	['BlogPosting', 'BreadcrumbList'],
 );
-assert.equal(schemas[0].author.name, '水上先生');
+assert.equal(schemas[0].author.name, '国語先生.COM');
+assert.doesNotMatch(flagship, /水上先生/);
 assert.match(flagship, /2026年8月20日/);
 
 const comparison = fs.readFileSync(

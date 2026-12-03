@@ -21,8 +21,8 @@ const articleSchema = {
 	datePublished: pubDate.toISOString(),
 	dateModified: (updatedDate ?? pubDate).toISOString(),
 	author: {
-		'@type': 'Person',
-		name: '水上先生',
+		'@type': 'Organization',
+		name: '国語先生.COM',
 		url: authorURL,
 	},
 	publisher: {
@@ -79,8 +79,8 @@ const breadcrumbSchema = {
 					<h1>{title}</h1>
 					<p class="byline">
 						<span>執筆</span>
-						<a rel="author" href="/about/">水上先生</a>
-						<span>中学受験国語専門・国語先生.COM</span>
+						<a rel="author" href="/about/">国語先生.COM 講師</a>
+						<span>中学受験国語専門</span>
 					</p>
 					<div class="rule"></div>
 				</header>
