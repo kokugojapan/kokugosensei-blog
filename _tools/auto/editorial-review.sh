@@ -3,22 +3,12 @@
 set -euo pipefail
 
 state=${KOKUGO_BLOG_STATE:-"$HOME/.local/state/kokugo-blog-auto"}
-file=${KOKUGO_BLOG_REVIEW_FILE:-}
+file=${1:-}
 
 hold() {
   printf 'KOKUGO_BLOG_REVIEW status=hold reason=%s\n' "$1" >&2
   exit 1
 }
-
-# 更新前の runner も git pull 後にこの npm build を使う。実行中のロックと
-# 未追跡記事で候補を特定するので、古い runner からも未検品のまま公開されない。
-if [ -z "$file" ]; then
-  [ -d "$state/lock" ] || exit 0
-  candidates=$(git ls-files --others --exclude-standard -- 'src/content/blog/*.md') || hold git_error
-  [ -n "$candidates" ] || exit 0
-  [[ "$candidates" != *$'\n'* ]] || hold multiple_candidates
-  file=$candidates
-fi
 
 [[ "$file" =~ ^src/content/blog/[a-z0-9-]+\.md$ ]] || hold invalid_candidate
 [ -f "$file" ] && [ ! -L "$file" ] || hold invalid_candidate
