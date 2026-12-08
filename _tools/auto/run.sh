@@ -56,7 +56,9 @@ banner() {
   if [ -x "$TN" ]; then
     "$TN" -title "$1" -message "$2" -sound "${3:-Glass}" >/dev/null 2>&1 || true
   elif [ -x "$NOTIFY_SLACK" ]; then
-    "$NOTIFY_SLACK" "$1" "$2" >/dev/null 2>&1 || true
+    # 4番目の引数 log: 知らせるだけの通知は #自動ログ へ（2026-12-08）
+    if [ "${4:-}" = log ]; then "$NOTIFY_SLACK" --log "$1" "$2" >/dev/null 2>&1 || true
+    else "$NOTIFY_SLACK" "$1" "$2" >/dev/null 2>&1 || true; fi
   fi
 }
 # Claudeには記事作成に必要なネイティブのファイルツールだけを渡す。
@@ -144,7 +146,7 @@ $rows" 2>>"$ERR_LOG") \
   git add CONTENT-BACKLOG.md
   if git commit -q -m "AUTOバックログを自動補充（${added}本・残り${remaining}本の時点）" 2>>"$ERR_LOG" && git push -q origin main 2>>"$ERR_LOG"; then
     log "KOKUGO_BLOG_META status=replenished added=$added"
-    banner "ブログ自動生成: テーマを${added}本補充" "残り${remaining}本 → $((remaining + added))本。CONTENT-BACKLOG.md の「自動補充（${TODAY}）」" "Glass"
+    banner "ブログ自動生成: テーマを${added}本補充" "残り${remaining}本 → $((remaining + added))本。CONTENT-BACKLOG.md の「自動補充（${TODAY}）」" "Glass" log
   else
     log "replenish: commit/push 失敗"; "$NOTIFY_FAIL" "$JOB" 1 "$ERR_LOG" "replenish commit/push failed"
   fi
@@ -242,7 +244,7 @@ done <<< "$CAND"
 if [ -z "$SLUG" ]; then
   log "AUTO対象の未生成トピックなし。skip（バックログにmethod系を追加すると再開）。"
   log "KOKUGO_BLOG_META status=skipped_backlog remaining=0"
-  banner "ブログ自動生成" "本日は生成なし（AUTOバックログ枯渇）" "Pop"
+  banner "ブログ自動生成" "本日は生成なし（AUTOバックログ枯渇）" "Pop" log
   maybe_replenish 0
   exit 0
 fi
@@ -271,7 +273,7 @@ elif [ -z "$DRY_RUN" ]; then
   [ -f "$BACKLOG_NOTICE" ] && read -r BACKLOG_LAST BACKLOG_LAST_DAY < "$BACKLOG_NOTICE"
   case "$BACKLOG_LAST" in ''|*[!0-9]*) BACKLOG_LAST=0 ;; esac
   if [ "$BACKLOG_LAST_DAY" != "$TODAY" ] && [ $(( $(date +%s) - BACKLOG_LAST )) -ge 43200 ]; then
-    banner "ブログ自動生成: AUTOバックログ残りわずか" "残り${REMAINING}本（$(printf '%s\n' "$EXHAUST" | awk -F- '{print $2+0 "/" $3+0}') に枯渇）。CONTENT-BACKLOG.md へ method 系を補充すると止まる（8本以上）" "Pop"
+    banner "ブログ自動生成: AUTOバックログ残りわずか" "残り${REMAINING}本（$(printf '%s\n' "$EXHAUST" | awk -F- '{print $2+0 "/" $3+0}') に枯渇）。CONTENT-BACKLOG.md へ method 系を補充すると止まる（8本以上）" "Pop" log
     printf '%s %s\n' "$(date +%s)" "$TODAY" > "$BACKLOG_NOTICE"
     log "AUTOバックログ残り${REMAINING}本を通知（枯渇 ${EXHAUST}）"
   fi
@@ -479,7 +481,7 @@ Kokugo-Review-Blob: ${REVIEWED_BLOB}" 2>>"$ERR_LOG"; then
     echo "$SLUG" >> "$DONE"
     printf -- "- %s  %s  https://blog.kokugosensei.com/blog/%s/  (%s字)\n" "$TODAY" "$TITLE" "$SLUG" "$BODYCHARS" >> "$PUB_LOG"
     log "公開成功: ${SLUG}（${BODYCHARS}字）"
-    banner "ブログ自動公開" "$TITLE を公開しました" "Glass"
+    banner "ブログ自動公開" "$TITLE を公開しました" "Glass" log
     maybe_replenish "$REMAINING"
   else
     log "push失敗（ローカルcommit済・手動pushが必要）: $SLUG"
