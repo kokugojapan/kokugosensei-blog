@@ -29,7 +29,7 @@ LOG_FILE="$LOG_DIR/kokugo-blog-auto.log"
 ERR_LOG="$LOG_DIR/kokugo-blog-auto.err.log"
 PUB_LOG="$LOG_DIR/kokugo-blog-auto.published.log"
 CLAUDE="${CLAUDE_BIN:-$HOME/.local/bin/claude}"
-CLAUDE_MODEL="${CLAUDE_MODEL:-claude-sonnet-5}"
+CLAUDE_MODEL="${CLAUDE_MODEL:-sonnet}"
 # 内容検品は生成（Sonnet）と別のモデルで行う。同じモデルの自己検品で公開しない（2026-12-03、自動記事64本の内容誤りを受けて追加）。
 REVIEW_MODEL="${REVIEW_MODEL:-opus}"
 REVIEW_TMPL="$REPO/_tools/review/review.tmpl.md"

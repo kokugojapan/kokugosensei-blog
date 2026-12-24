@@ -65,7 +65,7 @@ for f in "$@"; do
   case "$ENGINE" in
     codex)
       reviewer="codex-terra"
-      "$CODEX_REVIEW_RUNNER" -C "$REPO" -m read -o "$out" --model gpt-5.6-terra -- "$prompt" >/dev/null 2>&1 ;;
+      "$CODEX_REVIEW_RUNNER" -C "$REPO" -m read -o "$out" --model gpt-6.1-terra -- "$prompt" >/dev/null 2>&1 ;;
     opus|sonnet)
       reviewer="claude-$ENGINE"
       claude -p "$prompt" --model "$ENGINE" --effort high --permission-mode dontAsk \
